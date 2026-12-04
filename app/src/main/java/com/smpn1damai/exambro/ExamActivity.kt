@@ -22,6 +22,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.smpn1damai.exambro.databinding.ActivityExamBinding
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -176,11 +178,24 @@ class ExamActivity : AppCompatActivity() {
         })
     }
 
+    private fun isImeVisible(): Boolean {
+        return ViewCompat.getRootWindowInsets(binding.root)
+            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val obscured = (event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0
-        val partiallyObscured = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        // FLAG_WINDOW_IS_PARTIALLY_OBSCURED ada sejak Android 10 (Q). Di
+        // Android 10-11 flag ini pendeteksi utama handle melayang, tapi
+        // keyboard IME yang terbuka juga bisa memicunya, jadi lewati cek
+        // parsial saat IME tampil (cek obscured penuh tetap jalan).
+        val partiallyObscured = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
-        if (obscured || partiallyObscured) {
+        // Saat ujian sudah terkunci (panel sandi tampil), sentuhan parsial
+        // dibiarkan lewat supaya pengawas tetap bisa mengetik sandi walau
+        // handle overlay masih ada; soal sudah tersembunyi di balik kunci.
+        val locked = overlayBlocked || securityBlocked
+        if (obscured || (partiallyObscured && !isImeVisible() && !locked)) {
             enforceOverlayBlock()
             return true
         }
@@ -408,15 +423,11 @@ class ExamActivity : AppCompatActivity() {
     private fun enforceAccessibilityBlock(): Boolean {
         val blockedServices = ExamSecurity.blockedAccessibilityServices(this)
         if (blockedServices.isEmpty()) {
-            if (securityBlocked && !overlayBlocked) {
-                securityBlocked = false
-                binding.btnBatalKeluar.visibility = View.VISIBLE
-                if (cleanTouchVerified) {
-                    binding.webView.visibility = View.VISIBLE
-                    binding.webView.onResume()
-                }
-            }
-            return false
+            // Latch: sekali terdeteksi di tengah ujian, kunci tidak terbuka
+            // sendiri walau layanan aksesibilitasnya dimatikan lagi (mis.
+            // lewat tombol notifikasi). Satu-satunya jalan keluar adalah
+            // sandi pengawas (keluar + scan ulang).
+            return securityBlocked
         }
 
         val wasBlocked = securityBlocked
@@ -447,6 +458,12 @@ class ExamActivity : AppCompatActivity() {
         binding.webView.isLongClickable = true
         binding.webView.setOnLongClickListener { true }
         binding.webView.filterTouchesWhenObscured = true
+        // Android 14+: sembunyikan isi WebView dari layanan aksesibilitas
+        // non-tool (mis. Floatee "Ask AI reads protected apps as text").
+        // Layanan bantu resmi (accessibility tool) tetap bisa membaca.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            binding.webView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        }
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {

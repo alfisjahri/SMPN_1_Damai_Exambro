@@ -7,6 +7,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
 
+    <queries>
+        <intent>
+            <action android:name="android.accessibilityservice.AccessibilityService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ExambroApp"
         android:allowBackup="true"
@@ -36,6 +42,8 @@
         <activity
             android:name=".ExamActivity"
             android:exported="false"
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
 
     </application>
