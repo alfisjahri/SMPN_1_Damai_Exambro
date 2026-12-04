@@ -41,8 +41,10 @@
 
         <activity
             android:name=".ExamActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode"
             android:exported="false"
             android:resizeableActivity="false"
+            android:screenOrientation="portrait"
             android:supportsPictureInPicture="false"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
 

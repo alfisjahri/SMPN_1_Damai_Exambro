@@ -12,9 +12,11 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.ActionMode
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.webkit.*
 import android.widget.Button
 import android.widget.LinearLayout
@@ -33,8 +35,10 @@ class ExamActivity : AppCompatActivity() {
     private var exitPassword = ""
     private lateinit var batteryReceiver: BroadcastReceiver
     private var cheatCount = 0
-    private var lastToast: Toast? = null
     private var isFirstLaunch = true
+    private var wasPinned = false
+    private var accessibilityListener: AccessibilityManager.AccessibilityStateChangeListener? = null
+    private var hideWarningRunnable: Runnable? = null
     private var isFabHidden = false
     private var isExiting = false
     private var lastUiRevealWarningMs = 0L
@@ -42,14 +46,54 @@ class ExamActivity : AppCompatActivity() {
     private var overlayBlocked = false
     private var examFocusEstablished = false
     private var focusLostDuringExam = false
+    private var stoppedDuringExam = false
     private var cleanTouchVerified = false
 
     private val securityHandler = Handler(Looper.getMainLooper())
     private val securityRunnable = object : Runnable {
         override fun run() {
             enforceAccessibilityBlock()
+            checkWindowState()
             securityHandler.postDelayed(this, 2000)
         }
+    }
+
+    // Label peringatan di dalam jendela aplikasi. Toast tidak dipakai
+    // selama ujian: di Android 10-11 jendela Toast dapat memicu
+    // FLAG_WINDOW_IS_PARTIALLY_OBSCURED pada sentuhan siswa sehingga
+    // siswa jujur ikut terkunci.
+    private fun showWarning(message: String) {
+        if (!::binding.isInitialized) return
+        binding.tvWarning.text = message
+        binding.tvWarning.visibility = View.VISIBLE
+        hideWarningRunnable?.let { securityHandler.removeCallbacks(it) }
+        val hide = Runnable { binding.tvWarning.visibility = View.GONE }
+        hideWarningRunnable = hide
+        securityHandler.postDelayed(hide, 3000)
+    }
+
+    private fun checkWindowState() {
+        if (isExiting) return
+        if (isInMultiWindowMode || isInPictureInPictureMode) {
+            enforceOverlayBlock()
+            return
+        }
+        val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
+            wasPinned = true
+        } else if (wasPinned && examFocusEstablished) {
+            enforceOverlayBlock()
+        }
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode)
+        if (isInMultiWindowMode) enforceOverlayBlock()
+    }
+
+    override fun onActionModeStarted(mode: ActionMode?) {
+        super.onActionModeStarted(mode)
+        mode?.finish()
     }
 
     private val networkHandler = Handler(Looper.getMainLooper())
@@ -73,6 +117,9 @@ class ExamActivity : AppCompatActivity() {
                         or View.SYSTEM_UI_FLAG_FULLSCREEN
                 )
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        // Layar tidak boleh mati sendiri saat membaca soal: layar mati
+        // memicu onStop yang mengunci ujian siswa jujur.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             window.setHideOverlayWindows(true)
         }
@@ -109,13 +156,25 @@ class ExamActivity : AppCompatActivity() {
         networkHandler.post(pingRunnable)
         securityHandler.post(securityRunnable)
 
+        // Kunci seketika saat status aksesibilitas berubah, tidak menunggu
+        // polling 2 detik berikutnya.
+        val accessibilityManager =
+            getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val listener = AccessibilityManager.AccessibilityStateChangeListener {
+            enforceAccessibilityBlock()
+        }
+        accessibilityListener = listener
+        accessibilityManager?.addAccessibilityStateChangeListener(listener)
+
         // Peringatan saat user swipe dari tepi layar (memunculkan navigation bar):
         // di mode immersive, swipe itu sendiri tidak memicu callback lain,
         // jadi dengarkan perubahan visibilitas system UI.
         @Suppress("DEPRECATION")
         window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
             val navVisible = (visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0
-            if (navVisible && !isExiting) {
+            // Keyboard Form yang terbuka juga bisa memunculkan nav bar;
+            // itu bukan swipe, jadi jangan dihitung pelanggaran.
+            if (navVisible && !isExiting && !isImeVisible()) {
                 val now = System.currentTimeMillis()
                 if (now - lastUiRevealWarningMs > 3000) {
                     lastUiRevealWarningMs = now
@@ -145,14 +204,15 @@ class ExamActivity : AppCompatActivity() {
 
         binding.btnBatalKeluar.setOnClickListener {
             if (overlayBlocked || securityBlocked) {
-                Toast.makeText(this, "MASUKKAN SANDI PENGAWAS!", Toast.LENGTH_SHORT).show()
+                showWarning("MASUKKAN SANDI PENGAWAS!")
                 return@setOnClickListener
             }
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
-                Toast.makeText(this, "MASUKKAN SANDI! ANDA MELANGGAR ATURAN!", Toast.LENGTH_SHORT).show()
+                showWarning("MASUKKAN SANDI! ANDA MELANGGAR ATURAN!")
             } else {
                 binding.exitOverlay.visibility = View.GONE
+                cheatCount = 0
             }
         }
 
@@ -166,11 +226,20 @@ class ExamActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // Back saat keyboard Form terbuka hanya menutup keyboard,
+                // bukan pelanggaran.
+                if (isImeVisible()) {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+                        as android.view.inputmethod.InputMethodManager
+                    imm.hideSoftInputFromWindow(binding.root.windowToken, 0)
+                    return
+                }
                 val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
                     triggerMaxAlarm()
                 } else if (binding.exitOverlay.visibility == View.VISIBLE && !overlayBlocked && !securityBlocked) {
                     binding.exitOverlay.visibility = View.GONE
+                    cheatCount = 0
                 } else {
                     triggerAlarm()
                 }
@@ -217,26 +286,39 @@ class ExamActivity : AppCompatActivity() {
             if (enforceAccessibilityBlock()) return
             if (focusLostDuringExam) {
                 focusLostDuringExam = false
-                enforceOverlayBlock()
-                return
+                if (stoppedDuringExam) {
+                    stoppedDuringExam = false
+                    enforceOverlayBlock()
+                    return
+                }
+                // Fokus hilang tanpa activity berhenti = dialog sistem
+                // (mis. pemilih tanggal Form), bukan keluar aplikasi.
             }
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
-                if (isFirstLaunch) { isFirstLaunch = false }
-                else {
-                    binding.exitOverlay.visibility = View.VISIBLE
-                    binding.etPassword.requestFocus()
+                if (isFirstLaunch) {
+                    // Pinning ditolak di awal: ujian tetap dianggap sudah
+                    // berjalan supaya kehilangan fokus / keluar aplikasi
+                    // tetap mengunci layar (sebelumnya examFocusEstablished
+                    // tetap false sehingga kunci fokus tidak pernah jalan).
+                    isFirstLaunch = false
+                    examFocusEstablished = true
+                } else {
                     triggerMaxAlarm()
                 }
             } else {
                 isFirstLaunch = false
                 examFocusEstablished = true
+                wasPinned = true
             }
         } else {
             isFirstLaunch = false
+            // Kehilangan fokus saja tidak mengunci: dialog sistem seperti
+            // pemilih tanggal pada isian Form juga mengambil fokus.
+            // Kunci keras hanya bila activity benar-benar berhenti
+            // (siswa keluar aplikasi), lihat onStop.
             if (examFocusEstablished && !isExiting) {
                 focusLostDuringExam = true
-                enforceOverlayBlock()
             }
         }
     }
@@ -244,7 +326,10 @@ class ExamActivity : AppCompatActivity() {
     // Tombol navigasi (Home/Recents) juga memicu peringatan, bukan cuma swipe/back.
     override fun onStop() {
         super.onStop()
-        if (examFocusEstablished && !isExiting) enforceOverlayBlock()
+        if (examFocusEstablished && !isExiting) {
+            stoppedDuringExam = true
+            enforceOverlayBlock()
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -273,41 +358,57 @@ class ExamActivity : AppCompatActivity() {
             when {
                 ping < 100 -> {
                     binding.dotOnline.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#22C55E"))
+                    binding.tvSignalWarn.visibility = View.GONE
                 }
                 ping in 100..300 -> {
                     binding.dotOnline.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FFC107"))
-                    lastToast?.cancel()
-                    lastToast = Toast.makeText(this, "Jaringan kurang stabil (Ping: ${ping}ms)", Toast.LENGTH_SHORT).apply { show() }
+                    binding.tvSignalWarn.text = "Ping ${ping}ms"
+                    binding.tvSignalWarn.setTextColor(Color.parseColor("#FFC107"))
+                    binding.tvSignalWarn.visibility = View.VISIBLE
                 }
                 else -> {
                     binding.dotOnline.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF5252"))
-                    lastToast?.cancel()
-                    lastToast = Toast.makeText(this, "Koneksi buruk! Disarankan ganti jaringan.", Toast.LENGTH_SHORT).apply { show() }
+                    binding.tvSignalWarn.text = "Koneksi buruk"
+                    binding.tvSignalWarn.setTextColor(Color.parseColor("#FF5252"))
+                    binding.tvSignalWarn.visibility = View.VISIBLE
                 }
             }
         } else {
             binding.dotOnline.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#FF5252"))
-            lastToast?.cancel()
-            lastToast = Toast.makeText(this, "Tidak ada koneksi internet!", Toast.LENGTH_SHORT).apply { show() }
+            binding.tvSignalWarn.text = "Tidak ada koneksi"
+            binding.tvSignalWarn.setTextColor(Color.parseColor("#FF5252"))
+            binding.tvSignalWarn.visibility = View.VISIBLE
         }
     }
 
     private fun triggerMaxAlarm() {
-        // Popup-nya SAMA dengan yang muncul saat klik gembok (exitOverlay),
-        // bukan dialog AlertDialog yang berbeda.
+        // Jalur pinning tidak aktif: langsung mengunci, soal disembunyikan,
+        // tombol BATAL hilang, dan satu-satunya jalan keluar adalah sandi
+        // pengawas.
+        enforceOverlayBlock()
+        showWarning("PELANGGARAN: PINNING DITOLAK!")
+    }
+
+    private fun triggerSwipeMaxAlarm() {
+        // Jalur hitungan swipe: popup sandi yang sama, tetapi tombol BATAL
+        // tetap ada karena pemicu swipe bisa palsu (mis. nav bar muncul
+        // saat siswa mengisi Form). Soal tidak disembunyikan; kunci keras
+        // hanya untuk overlay, aksesibilitas, pinning lepas, dan keluar
+        // aplikasi.
+        if (overlayBlocked || securityBlocked) return
+        binding.btnBatalKeluar.visibility = View.VISIBLE
         binding.exitOverlay.visibility = View.VISIBLE
         binding.etPassword.requestFocus()
-        lastToast?.cancel()
-        lastToast = Toast.makeText(this, "PELANGGARAN: PINNING DITOLAK!", Toast.LENGTH_LONG).apply { show() }
+        showWarning("Dilarang Swipe! (3/3)")
     }
 
     private fun triggerAlarm() {
+        if (overlayBlocked || securityBlocked) return
         cheatCount++
-        lastToast?.cancel()
         if (cheatCount < 3) {
-            lastToast = Toast.makeText(this, "Dilarang Swipe! ($cheatCount/3)", Toast.LENGTH_SHORT).apply { show() }
+            showWarning("Dilarang Swipe! ($cheatCount/3)")
         } else {
-            triggerMaxAlarm()
+            triggerSwipeMaxAlarm()
         }
     }
 
@@ -438,12 +539,7 @@ class ExamActivity : AppCompatActivity() {
         binding.exitOverlay.visibility = View.VISIBLE
         binding.etPassword.requestFocus()
         if (!wasBlocked) {
-            lastToast?.cancel()
-            lastToast = Toast.makeText(
-                this,
-                "AKSESIBILITAS ASING AKTIF: " + blockedServices.joinToString(", "),
-                Toast.LENGTH_LONG
-            ).apply { show() }
+            showWarning("AKSESIBILITAS ASING AKTIF: " + blockedServices.joinToString(", "))
         }
         return true
     }
@@ -463,6 +559,12 @@ class ExamActivity : AppCompatActivity() {
         // Layanan bantu resmi (accessibility tool) tetap bisa membaca.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             binding.webView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+        } else {
+            // Android <14 tidak punya setAccessibilityDataSensitive; sembunyikan
+            // isi WebView dari pohon aksesibilitas supaya layanan asing tidak
+            // bisa membaca soal sebagai teks.
+            binding.webView.importantForAccessibility =
+                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
 
         binding.webView.webViewClient = object : WebViewClient() {
@@ -518,6 +620,10 @@ class ExamActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         try { unregisterReceiver(batteryReceiver) } catch (e: Exception) {}
+        accessibilityListener?.let {
+            (getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+                ?.removeAccessibilityStateChangeListener(it)
+        }
         networkHandler.removeCallbacks(pingRunnable)
         securityHandler.removeCallbacks(securityRunnable)
     }

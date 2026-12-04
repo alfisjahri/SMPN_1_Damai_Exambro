@@ -49,7 +49,20 @@ object ExamSecurity {
                 addService(serviceInfo?.packageName, label)
             }
 
-        val enabledSetting = try {
+        // Di sebagian HP string ENABLED_ACCESSIBILITY_SERVICES bisa
+        // menyimpan nama paket lama walau aksesibilitas global sudah mati;
+        // parsing string hanya bila ACCESSIBILITY_ENABLED == 1 supaya
+        // siswa yang sudah mematikan layanan tidak salah terblokir.
+        val accessibilityEnabled = try {
+            Settings.Secure.getInt(
+                context.contentResolver,
+                Settings.Secure.ACCESSIBILITY_ENABLED,
+                0
+            ) == 1
+        } catch (e: Exception) {
+            true
+        }
+        val enabledSetting = if (!accessibilityEnabled) null else try {
             Settings.Secure.getString(
                 context.contentResolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
