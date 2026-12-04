@@ -42,6 +42,7 @@ class ExamActivity : AppCompatActivity() {
     private var isFabHidden = false
     private var isExiting = false
     private var lastUiRevealWarningMs = 0L
+    private var lastImeVisibleMs = 0L
     private var securityBlocked = false
     private var overlayBlocked = false
     private var examFocusEstablished = false
@@ -173,8 +174,12 @@ class ExamActivity : AppCompatActivity() {
         window.decorView.setOnSystemUiVisibilityChangeListener { visibility ->
             val navVisible = (visibility and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION) == 0
             // Keyboard Form yang terbuka juga bisa memunculkan nav bar;
-            // itu bukan swipe, jadi jangan dihitung pelanggaran.
-            if (navVisible && !isExiting && !isImeVisible()) {
+            // itu bukan swipe, jadi jangan dihitung pelanggaran. Beri
+            // jeda sesudah keyboard menutup dan abaikan saat jendela
+            // tidak fokus (dialog pemilih tanggal/dropdown).
+            if (isImeVisible()) lastImeVisibleMs = System.currentTimeMillis()
+            val imeGrace = System.currentTimeMillis() - lastImeVisibleMs < 600
+            if (navVisible && !isExiting && !isImeVisible() && !imeGrace && hasWindowFocus()) {
                 val now = System.currentTimeMillis()
                 if (now - lastUiRevealWarningMs > 3000) {
                     lastUiRevealWarningMs = now
@@ -292,7 +297,9 @@ class ExamActivity : AppCompatActivity() {
                     return
                 }
                 // Fokus hilang tanpa activity berhenti = dialog sistem
-                // (mis. pemilih tanggal Form), bukan keluar aplikasi.
+                // (mis. pemilih tanggal Form), bukan keluar aplikasi:
+                // jangan jalankan alarm pinning di bawah.
+                return
             }
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {

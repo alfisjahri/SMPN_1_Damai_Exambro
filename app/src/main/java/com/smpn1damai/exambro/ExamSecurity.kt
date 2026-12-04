@@ -20,7 +20,10 @@ object ExamSecurity {
             } catch (e: Exception) {
                 null
             }
-            val isSystem = appInfo != null &&
+            // Entri usang dari aplikasi yang sudah di-uninstall tidak
+            // bisa dimatikan siswa; abaikan, jangan blokir.
+            if (appInfo == null) return
+            val isSystem =
                 (appInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
             if (isSystem) return
 

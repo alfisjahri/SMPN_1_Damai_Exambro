@@ -27,7 +27,7 @@ android {
         applicationId = "com.smpn1damai.exambro"
         minSdk = 24
         targetSdk = 37
-        versionCode = 29
+        versionCode = 30
         versionName = "0.1.1"
         ndk {
             abiFilters.add("armeabi-v7a")
