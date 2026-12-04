@@ -8,13 +8,18 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.webkit.*
+import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import com.smpn1damai.exambro.databinding.ActivityExamBinding
@@ -31,6 +36,19 @@ class ExamActivity : AppCompatActivity() {
     private var isFabHidden = false
     private var isExiting = false
     private var lastUiRevealWarningMs = 0L
+    private var securityBlocked = false
+    private var overlayBlocked = false
+    private var examFocusEstablished = false
+    private var focusLostDuringExam = false
+    private var cleanTouchVerified = false
+
+    private val securityHandler = Handler(Looper.getMainLooper())
+    private val securityRunnable = object : Runnable {
+        override fun run() {
+            enforceAccessibilityBlock()
+            securityHandler.postDelayed(this, 2000)
+        }
+    }
 
     private val networkHandler = Handler(Looper.getMainLooper())
     private val pingRunnable = object : Runnable {
@@ -53,6 +71,9 @@ class ExamActivity : AppCompatActivity() {
                         or View.SYSTEM_UI_FLAG_FULLSCREEN
                 )
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setHideOverlayWindows(true)
+        }
 
         binding = ActivityExamBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -66,11 +87,25 @@ class ExamActivity : AppCompatActivity() {
             return
         }
 
+        val blockedServices = ExamSecurity.blockedAccessibilityServices(this)
+        if (blockedServices.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Aksesibilitas asing aktif")
+                .setMessage("Matikan dulu layanan ini, lalu ulangi scan QR:\n\n" + blockedServices.joinToString("\n"))
+                .setCancelable(false)
+                .setPositiveButton("TUTUP") { _, _ -> finish() }
+                .show()
+            return
+        }
+
         setupWebView(intent.getStringExtra("TARGET_URL") ?: "https://google.com")
+        setupPasswordKeypad()
+        setupCleanTouchGate()
 
         startLockTask()
         setupBatteryAndNetwork()
         networkHandler.post(pingRunnable)
+        securityHandler.post(securityRunnable)
 
         // Peringatan saat user swipe dari tepi layar (memunculkan navigation bar):
         // di mode immersive, swipe itu sendiri tidak memicu callback lain,
@@ -107,6 +142,10 @@ class ExamActivity : AppCompatActivity() {
         }
 
         binding.btnBatalKeluar.setOnClickListener {
+            if (overlayBlocked || securityBlocked) {
+                Toast.makeText(this, "MASUKKAN SANDI PENGAWAS!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
                 Toast.makeText(this, "MASUKKAN SANDI! ANDA MELANGGAR ATURAN!", Toast.LENGTH_SHORT).show()
@@ -128,13 +167,24 @@ class ExamActivity : AppCompatActivity() {
                 val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
                     triggerMaxAlarm()
-                } else if (binding.exitOverlay.visibility == View.VISIBLE) {
+                } else if (binding.exitOverlay.visibility == View.VISIBLE && !overlayBlocked && !securityBlocked) {
                     binding.exitOverlay.visibility = View.GONE
                 } else {
                     triggerAlarm()
                 }
             }
         })
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val obscured = (event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0
+        val partiallyObscured = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
+        if (obscured || partiallyObscured) {
+            enforceOverlayBlock()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -149,6 +199,12 @@ class ExamActivity : AppCompatActivity() {
                             or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                             or View.SYSTEM_UI_FLAG_FULLSCREEN
                     )
+            if (enforceAccessibilityBlock()) return
+            if (focusLostDuringExam) {
+                focusLostDuringExam = false
+                enforceOverlayBlock()
+                return
+            }
             val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
                 if (isFirstLaunch) { isFirstLaunch = false }
@@ -157,11 +213,25 @@ class ExamActivity : AppCompatActivity() {
                     binding.etPassword.requestFocus()
                     triggerMaxAlarm()
                 }
-            } else { isFirstLaunch = false }
-        } else { isFirstLaunch = false }
+            } else {
+                isFirstLaunch = false
+                examFocusEstablished = true
+            }
+        } else {
+            isFirstLaunch = false
+            if (examFocusEstablished && !isExiting) {
+                focusLostDuringExam = true
+                enforceOverlayBlock()
+            }
+        }
     }
 
     // Tombol navigasi (Home/Recents) juga memicu peringatan, bukan cuma swipe/back.
+    override fun onStop() {
+        super.onStop()
+        if (examFocusEstablished && !isExiting) enforceOverlayBlock()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (!isExiting) triggerAlarm()
@@ -226,6 +296,147 @@ class ExamActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupPasswordKeypad() {
+        binding.etPassword.setText("")
+        val rows = listOf("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
+        for ((index, row) in rows.withIndex()) {
+            val rowLayout = LinearLayout(this)
+            rowLayout.orientation = LinearLayout.HORIZONTAL
+            rowLayout.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            if (index == 2) rowLayout.addView(spacer(0.5f))
+            if (index == 3) rowLayout.addView(spacer(1.5f))
+            for (ch in row) {
+                rowLayout.addView(keyButton(ch.toString(), 1f) {
+                    val current = binding.etPassword.text.toString()
+                    if (current.length < 12) binding.etPassword.setText(current + ch)
+                })
+            }
+            if (index == 2) rowLayout.addView(spacer(0.5f))
+            if (index == 3) {
+                rowLayout.addView(keyButton("⌫", 1.5f) {
+                    val current = binding.etPassword.text.toString()
+                    if (current.isNotEmpty()) binding.etPassword.setText(current.dropLast(1))
+                })
+            }
+            binding.keypadContainer.addView(rowLayout)
+        }
+    }
+
+    private fun spacer(weight: Float): View {
+        val view = View(this)
+        view.layoutParams = LinearLayout.LayoutParams(0, dp(54), weight)
+        return view
+    }
+
+    private fun keyButton(label: String, weight: Float, onClick: () -> Unit): Button {
+        val button = Button(this)
+        button.text = label
+        button.textSize = 20f
+        button.isAllCaps = false
+        button.setTextColor(Color.rgb(17, 17, 17))
+        button.typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        button.minWidth = 0
+        button.minHeight = 0
+        button.setPadding(0, 0, 0, 0)
+        val bg = android.graphics.drawable.GradientDrawable()
+        bg.shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+        bg.cornerRadius = dp(8).toFloat()
+        bg.setColor(if (label == "⌫") Color.rgb(199, 205, 214) else Color.WHITE)
+        bg.setStroke(dp(1), Color.rgb(160, 168, 180))
+        button.background = bg
+        button.stateListAnimator = null
+        val params = LinearLayout.LayoutParams(0, dp(56), weight)
+        params.setMargins(dp(2), dp(3), dp(2), dp(3))
+        button.layoutParams = params
+        button.setOnClickListener { onClick() }
+        return button
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun setupCleanTouchGate() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            cleanTouchVerified = true
+            return
+        }
+        binding.webView.visibility = View.INVISIBLE
+        binding.webView.onPause()
+        binding.cleanTouchGate.visibility = View.VISIBLE
+        binding.btnVerifyCleanTouch.filterTouchesWhenObscured = true
+        binding.btnVerifyCleanTouch.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val obscured = (event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0
+                val partiallyObscured = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    (event.flags and MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
+                if (obscured || partiallyObscured) {
+                    enforceOverlayBlock()
+                    return@setOnTouchListener true
+                }
+            }
+            false
+        }
+        binding.btnVerifyCleanTouch.setOnClickListener {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val pinningActive = am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+            if (!hasWindowFocus() || !pinningActive) {
+                enforceOverlayBlock()
+                return@setOnClickListener
+            }
+            if (enforceAccessibilityBlock()) return@setOnClickListener
+            cleanTouchVerified = true
+            binding.cleanTouchGate.visibility = View.GONE
+            binding.webView.visibility = View.VISIBLE
+            binding.webView.onResume()
+        }
+    }
+
+    private fun enforceOverlayBlock() {
+        if (!::binding.isInitialized || isExiting) return
+        val wasBlocked = overlayBlocked
+        overlayBlocked = true
+        binding.webView.onPause()
+        binding.webView.visibility = View.INVISIBLE
+        binding.cleanTouchGate.visibility = View.GONE
+        binding.btnBatalKeluar.visibility = View.GONE
+        binding.exitOverlay.visibility = View.VISIBLE
+        binding.etPassword.requestFocus()
+    }
+
+    private fun enforceAccessibilityBlock(): Boolean {
+        val blockedServices = ExamSecurity.blockedAccessibilityServices(this)
+        if (blockedServices.isEmpty()) {
+            if (securityBlocked && !overlayBlocked) {
+                securityBlocked = false
+                binding.btnBatalKeluar.visibility = View.VISIBLE
+                if (cleanTouchVerified) {
+                    binding.webView.visibility = View.VISIBLE
+                    binding.webView.onResume()
+                }
+            }
+            return false
+        }
+
+        val wasBlocked = securityBlocked
+        securityBlocked = true
+        binding.webView.onPause()
+        binding.webView.visibility = View.INVISIBLE
+        binding.btnBatalKeluar.visibility = View.GONE
+        binding.exitOverlay.visibility = View.VISIBLE
+        binding.etPassword.requestFocus()
+        if (!wasBlocked) {
+            lastToast?.cancel()
+            lastToast = Toast.makeText(
+                this,
+                "AKSESIBILITAS ASING AKTIF: " + blockedServices.joinToString(", "),
+                Toast.LENGTH_LONG
+            ).apply { show() }
+        }
+        return true
+    }
+
     private fun setupWebView(url: String) {
         val settings = binding.webView.settings
         settings.javaScriptEnabled = true
@@ -233,9 +444,32 @@ class ExamActivity : AppCompatActivity() {
         // Ini penting banget biar Google ngenalin webview kita dan ngizinin login
         settings.userAgentString = settings.userAgentString.replace("; wv", "")
 
+        binding.webView.isLongClickable = true
+        binding.webView.setOnLongClickListener { true }
+        binding.webView.filterTouchesWhenObscured = true
+
         binding.webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 return false
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                val js = """
+                    (function(){
+                      var style=document.createElement('style');
+                      style.innerHTML='*{ -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none !important; } input,textarea{ -webkit-user-select:text !important; user-select:text !important; }';
+                      document.head.appendChild(style);
+                      ['contextmenu','selectstart','copy'].forEach(function(ev){
+                        document.addEventListener(ev,function(e){
+                          var t=e.target;
+                          if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) return;
+                          e.preventDefault();
+                        },true);
+                      });
+                    })();
+                """.trimIndent()
+                view?.evaluateJavascript(js, null)
             }
         }
         binding.webView.loadUrl(url)
@@ -259,6 +493,7 @@ class ExamActivity : AppCompatActivity() {
         // HAPUS KODE COOKIE DI SINI. Dibiarkan kosong biar riwayat login nempel.
         isExiting = true
         networkHandler.removeCallbacks(pingRunnable)
+        securityHandler.removeCallbacks(securityRunnable)
         stopLockTask()
         finish()
     }
@@ -267,5 +502,6 @@ class ExamActivity : AppCompatActivity() {
         super.onDestroy()
         try { unregisterReceiver(batteryReceiver) } catch (e: Exception) {}
         networkHandler.removeCallbacks(pingRunnable)
+        securityHandler.removeCallbacks(securityRunnable)
     }
 }

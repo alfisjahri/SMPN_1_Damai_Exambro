@@ -3,6 +3,7 @@ package com.smpn1damai.exambro
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -136,12 +137,26 @@ class ScannerActivity : AppCompatActivity() {
             Toast.makeText(this, "Link tidak berisi sandi pengawas (?pwd=). Cek lagi linknya!", Toast.LENGTH_LONG).show()
             return false
         }
+        val blockedServices = ExamSecurity.blockedAccessibilityServices(this)
+        if (blockedServices.isNotEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("Aksesibilitas asing aktif")
+                .setMessage("Matikan dulu layanan ini, lalu ulangi scan QR:\n\n" + blockedServices.joinToString("\n"))
+                .setPositiveButton("OK", null)
+                .show()
+            return false
+        }
+        startExam(scannedUrl, pwd, lowAndroidSupervisorOk = true)
+        return true
+    }
+
+    private fun startExam(scannedUrl: String, pwd: String, lowAndroidSupervisorOk: Boolean) {
         val intent = Intent(this, ExamActivity::class.java)
         intent.putExtra("TARGET_URL", scannedUrl)
         intent.putExtra("EXIT_PWD", pwd)
+        intent.putExtra("LOW_ANDROID_SUPERVISOR_OK", lowAndroidSupervisorOk)
         startActivity(intent)
         finish()
-        return true
     }
 
     // Normalisasi: "https:example.com/..." (tanpa //, gampang kejadian saat ketik
