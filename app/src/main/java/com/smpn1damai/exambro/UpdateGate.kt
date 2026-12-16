@@ -69,11 +69,19 @@ object UpdateGate {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
+            // downloadUrl dibuka via ACTION_VIEW: hanya terima https di
+            // host resmi, selain itu pakai default.
+            val rawDownloadUrl = json.optString("downloadUrl", DEFAULT_DOWNLOAD_URL)
+            val safeDownloadUrl = try {
+                val u = URL(rawDownloadUrl)
+                if (u.protocol == "https" && u.host == "exambro.smpn1damai.web.id") rawDownloadUrl
+                else DEFAULT_DOWNLOAD_URL
+            } catch (e: Exception) { DEFAULT_DOWNLOAD_URL }
             val policy = Policy(
                 minVersionCode = json.optLong("minVersionCode", 0L),
                 expiresAtEpochMillis = json.optLong("expiresAtEpochMillis", 0L),
                 expiresBelowVersionCode = json.optLong("expiresBelowVersionCode", 0L),
-                downloadUrl = json.optString("downloadUrl", DEFAULT_DOWNLOAD_URL),
+                downloadUrl = safeDownloadUrl,
                 message = json.optString("message", DEFAULT_MESSAGE)
             )
             cachePolicy(context, policy)
