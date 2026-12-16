@@ -555,6 +555,13 @@ class ExamActivity : AppCompatActivity() {
         val settings = binding.webView.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
+        // Halaman ujian selalu http(s); akses file/content lokal dimatikan.
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        @Suppress("DEPRECATION")
+        settings.allowFileAccessFromFileURLs = false
+        @Suppress("DEPRECATION")
+        settings.allowUniversalAccessFromFileURLs = false
         // Ini penting banget biar Google ngenalin webview kita dan ngizinin login
         settings.userAgentString = settings.userAgentString.replace("; wv", "")
 
@@ -576,7 +583,10 @@ class ExamActivity : AppCompatActivity() {
 
         binding.webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                return false
+                // Hanya http/https yang boleh dimuat di WebView ujian;
+                // skema lain (file, intent, javascript, dll) diblokir.
+                val scheme = request?.url?.scheme?.lowercase()
+                return scheme != "http" && scheme != "https"
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
