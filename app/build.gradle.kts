@@ -27,8 +27,8 @@ android {
         applicationId = "com.smpn1damai.exambro"
         minSdk = 24
         targetSdk = 37
-        versionCode = 30
-        versionName = "0.1.1"
+        versionCode = 31
+        versionName = "0.1.2"
         ndk {
             abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
@@ -70,7 +70,6 @@ android {
 }
 
 dependencies {
-    implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.0")
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
@@ -85,5 +84,5 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:${camerax_version}")
     implementation("androidx.camera:camera-view:${camerax_version}")
 
-    implementation("com.google.mlkit:barcode-scanning:17.2.0")
+    implementation("com.google.zxing:core:3.5.3")
 }

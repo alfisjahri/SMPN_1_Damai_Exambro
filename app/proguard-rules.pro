@@ -4,9 +4,9 @@
 -keep class androidx.camera.** { *; }
 -dontwarn androidx.camera.**
 
-# 2. Lindungi Scanner Barcode (ML Kit)
--keep class com.google.mlkit.** { *; }
--dontwarn com.google.mlkit.**
+# 2. Lindungi Scanner Barcode (ZXing)
+-keep class com.google.zxing.** { *; }
+-dontwarn com.google.zxing.**
 
 # 3. Lindungi fungsi WebView
 -keepclassmembers class * extends android.webkit.WebViewClient { *; }

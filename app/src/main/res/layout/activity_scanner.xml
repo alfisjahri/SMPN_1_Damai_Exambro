@@ -71,7 +71,7 @@
         android:orientation="horizontal"
         android:padding="16dp"
         android:background="#B3000000"
-        android:weightSum="2"
+        android:weightSum="3"
         android:elevation="10dp">
 
         <Button
@@ -81,6 +81,17 @@
             android:layout_weight="1"
             android:layout_marginEnd="8dp"
             android:text="Dari Galeri"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="@color/exambro_dark" />
+
+        <Button
+            android:id="@+id/btnSwitchCamera"
+            android:layout_width="0dp"
+            android:layout_height="55dp"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:text="Kamera Depan"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
             android:backgroundTint="@color/exambro_dark" />
