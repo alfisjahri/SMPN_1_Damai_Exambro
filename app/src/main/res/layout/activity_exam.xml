@@ -44,7 +44,8 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="EXAMBRO 0.1.2 • UJIAN"
+                android:id="@+id/tvExamSubtitle"
+                android:text="EXAMBRO 0.2.0 • UJIAN"
                 android:textColor="@color/exambro_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />

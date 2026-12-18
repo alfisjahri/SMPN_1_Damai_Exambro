@@ -37,7 +37,8 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="EXAMBRO"
+                android:id="@+id/tvScannerSubtitle"
+                android:text="EXAMBRO 0.2.0"
                 android:textColor="@color/exambro_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -67,44 +68,50 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:layout_marginBottom="45dp"
+        android:layout_marginBottom="24dp"
         android:orientation="horizontal"
-        android:padding="16dp"
-        android:background="#B3000000"
+        android:padding="12dp"
+        android:background="#CC1A1815"
         android:weightSum="3"
         android:elevation="10dp">
 
         <Button
             android:id="@+id/btnGaleri"
             android:layout_width="0dp"
-            android:layout_height="55dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:text="Dari Galeri"
+            android:textSize="13sp"
+            android:singleLine="true"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="@color/exambro_dark" />
+            android:background="@drawable/btn_scanner_dark" />
 
         <Button
             android:id="@+id/btnSwitchCamera"
             android:layout_width="0dp"
-            android:layout_height="55dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:layout_marginEnd="8dp"
+            android:layout_marginEnd="6dp"
             android:text="Kamera Depan"
+            android:textSize="13sp"
+            android:singleLine="true"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="@color/exambro_dark" />
+            android:background="@drawable/btn_scanner_dark" />
 
         <Button
             android:id="@+id/btnManual"
             android:layout_width="0dp"
-            android:layout_height="55dp"
+            android:layout_height="52dp"
             android:layout_weight="1"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:text="Ketik Link"
+            android:textSize="13sp"
+            android:singleLine="true"
             android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="@color/exambro_orange" />
+            android:background="@drawable/btn_scanner_orange" />
     </LinearLayout>
 </RelativeLayout>

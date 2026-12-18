@@ -101,7 +101,6 @@ class ExamActivity : AppCompatActivity() {
     private val pingRunnable = object : Runnable {
         override fun run() {
             checkActiveInternetAndPing()
-            networkHandler.postDelayed(this, 5000)
         }
     }
 
@@ -127,6 +126,10 @@ class ExamActivity : AppCompatActivity() {
 
         binding = ActivityExamBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            binding.tvExamSubtitle.text = "EXAMBRO 0.2.0 • UJIAN • ANDROID <10"
+            binding.tvExamSubtitle.setTextColor(Color.parseColor("#FF5252"))
+        }
 
         // Tanpa sandi dari QR, ujian tidak dimulai (fail-closed):
         // sandi default publik tidak lagi dipakai.
@@ -354,7 +357,16 @@ class ExamActivity : AppCompatActivity() {
                 pingResult = System.currentTimeMillis() - startTime
                 socket.close()
             } catch (e: Exception) { pingResult = -1L }
-            runOnUiThread { updateSignalUI(pingResult) }
+            runOnUiThread {
+                updateSignalUI(pingResult)
+                // Ping adaptif hemat baterai: koneksi sehat cukup dicek
+                // tiap 30 detik; ping jelek/gagal baru rapat tiap 5 detik.
+                if (!isExiting && !isFinishing && !isDestroyed) {
+                    val nextDelayMs = if (pingResult in 0..300) 30_000L else 5_000L
+                    networkHandler.removeCallbacks(pingRunnable)
+                    networkHandler.postDelayed(pingRunnable, nextDelayMs)
+                }
+            }
         }.start()
     }
 

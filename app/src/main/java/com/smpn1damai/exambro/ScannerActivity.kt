@@ -5,11 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
@@ -59,6 +62,14 @@ class ScannerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_scanner)
 
         viewFinder = findViewById(R.id.viewFinder)
+        // Penanda untuk pengawas sejak layar scan: Android <10 tidak punya
+        // deteksi overlay sekuat Android 10+, jadi HP ini dicek lebih ketat.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            findViewById<TextView>(R.id.tvScannerSubtitle).apply {
+                text = "EXAMBRO 0.2.0 • ANDROID <10"
+                setTextColor(Color.parseColor("#FF5252"))
+            }
+        }
         cameraExecutor = Executors.newSingleThreadExecutor()
 
         findViewById<Button>(R.id.btnGaleri).setOnClickListener { galleryLauncher.launch("image/*") }
