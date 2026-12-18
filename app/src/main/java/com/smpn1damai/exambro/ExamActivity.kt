@@ -126,8 +126,9 @@ class ExamActivity : AppCompatActivity() {
 
         binding = ActivityExamBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.tvExamSubtitle.text =
+            "EXAMBRO 0.2.1 • UJIAN • ANDROID ${Build.VERSION.RELEASE}"
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            binding.tvExamSubtitle.text = "EXAMBRO 0.2.0 • UJIAN • ANDROID <10"
             binding.tvExamSubtitle.setTextColor(Color.parseColor("#FF5252"))
         }
 

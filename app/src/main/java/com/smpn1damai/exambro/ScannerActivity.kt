@@ -62,11 +62,12 @@ class ScannerActivity : AppCompatActivity() {
         setContentView(R.layout.activity_scanner)
 
         viewFinder = findViewById(R.id.viewFinder)
-        // Penanda untuk pengawas sejak layar scan: Android <10 tidak punya
-        // deteksi overlay sekuat Android 10+, jadi HP ini dicek lebih ketat.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            findViewById<TextView>(R.id.tvScannerSubtitle).apply {
-                text = "EXAMBRO 0.2.0 • ANDROID <10"
+        // Versi Android selalu ditampilkan untuk pengawas sejak layar scan.
+        // Android <10 diberi warna merah karena deteksi overlay-nya lebih
+        // lemah daripada Android 10+, jadi HP itu dicek lebih ketat.
+        findViewById<TextView>(R.id.tvScannerSubtitle).apply {
+            text = "EXAMBRO 0.2.1 • ANDROID ${Build.VERSION.RELEASE}"
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 setTextColor(Color.parseColor("#FF5252"))
             }
         }
