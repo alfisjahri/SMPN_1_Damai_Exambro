@@ -26,18 +26,15 @@
 
 ## 📖 Panduan Buat Guru / Panitia
 
-Biar siswa bisa masuk ke soal, cukup sediakan **QR Code**. Aplikasi ini udah dilengkapi sistem **Password Keluar** yang ditempel langsung ke dalam link QR Code-nya.
+Pembuatan QR Code ujian beserta sandi pengawas dilakukan lewat web generator resmi: **[exambro.smpn1damai.web.id/kode](https://exambro.smpn1damai.web.id/kode/)**. Bapak/Ibu tidak perlu menyisipkan `?pwd=` secara manual.
 
-### Cara Bikin Link QR Code:
-Tambahkan parameter `?pwd=SANDIPILIHAN` di paling ujung link ujian.
-
-**Contoh:**
-Link asli Google Form: `https://docs.google.com/forms/d/e/1FAIpQLS/viewform`
-Mau pakai sandi keluar **`SANDIPILIHAN`**, maka ubah linknya jadi:
-`https://docs.google.com/forms/d/e/1FAIpQLS/viewform?pwd=SANDIPILIHAN`
+1. Buka QR Code Generator Exambro.
+2. Tempel link Google Forms ujian.
+3. Isi sandi pengawas.
+4. Buat dan unduh QR Code-nya.
 
 > **PENTING:**
-> Link yang sudah ditambahin parameter password tersebut baru diubah jadi QR Code. Kalau lupa nambahin parameter `?pwd=`, aplikasi MENOLAK membuka ujian dan menampilkan pesan agar siswa lapor ke pengawas. Tidak ada lagi sandi default — setiap ujian wajib pakai sandi sendiri.
+> Tidak ada sandi default — setiap ujian wajib memakai sandi sendiri. Sandi bersifat sensitif terhadap huruf besar/kecil, dan aplikasi menolak membuka ujian bila QR/link tidak berisi sandi pengawas.
 
 ## 🚀 Cara Instalasi
 
