@@ -17,14 +17,14 @@
 *   **Copy Teks Soal Dimatikan:** Long-press, seleksi teks, dan copy di halaman soal dinonaktifkan (kolom isian seperti nama/kelas tetap bisa diketik).
 *   **Keypad Sandi Pengawas Bawaan:** Sandi keluar dimasukkan lewat keypad QWERTY bawaan Exambro, bukan keyboard HP siswa, jadi sandi tidak tersimpan di keyboard/clipboard/autofill HP.
 *   **Update Wajib:** Aplikasi mengecek `version.json` di server sekolah; versi di bawah minimum yang ditetapkan akan berhenti di splash dan diarahkan untuk update.
-*   **Scan dari Galeri & Input Manual:** Kalau kamera HP anak-anak lagi bermasalah, sekarang bisa masukin soal ujian lewat tombol *Ketik Link* manual atau ambil gambar QR Code langsung dari *Galeri*.
+*   **Scan dari Galeri & Input Manual:** Kalau kamera HP anak-anak lagi bermasalah, sekarang bisa masukin soal ujian lewat tombol *Ketik Kode* manual atau ambil gambar QR Code langsung dari *Galeri*.
 *   **Tombol Keluar Dinamis / Auto-Hide:** Tombol keluar (gembok) bakal otomatis sembunyi waktu siswa lagi *scroll* baca soal, jadi gak menutupi layar dan lebih nyaman.
 *   **Toleransi Anti-Cheat:** Sistem gak langsung ngunci/alarm di awal. Ada toleransi peringatan (maksimal 3 kali) kalau anak-anak nyoba keluar lewat *swipe* tepi, tombol navigasi, atau tombol *Back*, sebelum akhirnya memicu pelanggaran maksimal (panel sandi pengawas yang sama dengan tombol gembok).
 *   **Simpan Sesi Login / Cookie Nempel:** Fitur hapus riwayat otomatis sekarang ditiadakan. Cookie Google sengaja dibiarkan nempel biar anak-anak gak usah repot *login* berulang kali kalau aplikasinya gak sengaja ketutup.
 *   **Zero-Delay Loading:** Soal ujian langsung dimuat di *background*, jadi gak ada lagi layar putih nunggu *loading*.
 *   **Kiosk Mode (Pinned App):** Mengunci aplikasi di layar depan. Siswa gak bisa buka aplikasi lain atau ngecek notifikasi.
 *   **Anti-Screenshot & Screen Record:** Pakai sistem keamanan tingkat kernel (`FLAG_SECURE`), mustahil buat direkam atau di-screenshot.
-*   **Smart Custom Status Bar:** Status bar bawaan HP ditimpa pakai indikator mandiri untuk nampilin Jam, Dot Sinyal (warnanya ikut PING), dan Ikon Baterai minimalis dengan persen di dalam (sistem nge-ping otomatis ke `8.8.8.8` tiap 5 detik untuk ngecek kestabilan jaringan).
+*   **Smart Custom Status Bar:** Status bar bawaan HP ditimpa pakai indikator mandiri untuk nampilin Jam, Dot Sinyal (warnanya ikut PING), dan Ikon Baterai minimalis dengan persen di dalam (sistem nge-ping server Exambro secara adaptif untuk ngecek kestabilan jaringan).
 
 ## 📖 Panduan Buat Guru / Panitia
 
