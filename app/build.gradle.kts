@@ -25,10 +25,10 @@ android {
 
     defaultConfig {
         applicationId = "com.smpn1damai.exambro"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.2.1"
+        versionCode = 35
+        versionName = "0.3.1"
         ndk {
             abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
@@ -85,4 +85,6 @@ dependencies {
     implementation("androidx.camera:camera-view:${camerax_version}")
 
     implementation("com.google.zxing:core:3.5.3")
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

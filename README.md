@@ -2,14 +2,15 @@
 
 ![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Language-Kotlin-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-![Version](https://img.shields.io/badge/Version-0.2.1-blue?style=flat-square)
+![Version](https://img.shields.io/badge/Version-0.3.1-blue?style=flat-square)
 ![Status](https://img.shields.io/badge/Status-Stable-success?style=flat-square)
 
 **SMPN 1 Damai Exambro** ini aplikasi *Exam Browser* Android yang saya buat khusus untuk menjaga keamanan dan kenyamanan ujian digital anak-anak di sekolah (pakai Google Forms atau platform ujian lain). Dibangun murni pakai **Kotlin Native**, jadi aplikasinya ringan banget, responsif, dan aman dari kecurangan.
 
-## 🔥 Fitur Unggulan (Update v0.2.1)
+## 🔥 Fitur Unggulan (Update v0.3.1)
 
-*   **Versi Android + Hemat Baterai (BARU di v0.2.1):** Versi Android HP selalu tampil di header scanner dan ujian; Android di bawah 10 diberi warna merah agar pengawas mengeceknya lebih ketat, tanpa memblokir siswa jujur ber-HP lama. Ping indikator jaringan adaptif (30 detik saat koneksi sehat, 5 detik saat jelek/gagal) agar radio HP tidak terus bangun. Tombol scanner dibuat berwarna dua baris dan logo sekolah kini transparan.
+*   **QR Token + Dashboard Pengawas (BARU di v0.3.1):** QR ujian kini berupa token server per ruang (QR lama berisi `?pwd=` ditolak). Setelah scan, header menampilkan kode sesi dua digit (01–29) dan pengawas bisa melepas siswa dari dashboard tanpa mengetik sandi di HP siswa. Sesi juga memeriksa Shizuku aktif dan integritas aplikasi lewat Android Key Attestation; perangkat yang tidak terverifikasi ditandai kuning di dashboard untuk diawasi lebih ketat, bukan langsung diblokir.
+*   **Versi Android + Hemat Baterai (v0.2.1):** Versi Android HP selalu tampil di header scanner dan ujian; Android di bawah 10 diberi warna merah agar pengawas mengeceknya lebih ketat, tanpa memblokir siswa jujur ber-HP lama. Ping indikator jaringan adaptif (30 detik saat koneksi sehat, 5 detik saat jelek/gagal) agar radio HP tidak terus bangun. Tombol scanner dibuat berwarna dua baris dan logo sekolah kini transparan.
 *   **Scanner ZXing Ringan (v0.1.2):** Mesin scan QR diganti dari ML Kit bundled ke ZXing + CameraX, ukuran APK turun dari sekitar 10,3 MB menjadi sekitar 2 MB. Fitur pengaman ujian dari v0.1.1 tetap sama, dan scanner sekarang bisa diganti ke kamera depan bila kamera belakang rusak.
 *   **Blokir Aksesibilitas Asing:** Kalau ada layanan aksesibilitas non-sistem yang aktif (jalur yang biasa dipakai aplikasi floating/AI buat membaca dan menjawab soal), ujian tidak dibuka. Kalau layanan itu dinyalakan di tengah ujian, layar langsung terkunci ke panel sandi pengawas.
 *   **Anti-Overlay:** Di Android 12+ jendela melayang aplikasi lain disembunyikan dari layar ujian. Di Android di bawah 12 ada verifikasi layar bersih sebelum soal tampil, dan sentuhan yang tertutup overlay atau kehilangan fokus langsung mengunci ujian (panel sandi pengawas tidak bisa dibatalkan siswa; sandi benar = keluar dan scan ulang).
@@ -27,21 +28,21 @@
 
 ## 📖 Panduan Buat Guru / Panitia
 
-Pembuatan QR Code ujian beserta sandi pengawas dilakukan lewat web generator resmi: **[exambro.smpn1damai.web.id/kode](https://exambro.smpn1damai.web.id/kode/)**. Bapak/Ibu tidak perlu menyisipkan `?pwd=` secara manual.
+Pembuatan QR Code ujian dilakukan lewat web generator resmi: **[exambro.smpn1damai.web.id/kode](https://exambro.smpn1damai.web.id/kode/)** (mode Exambro). QR lama berisi `?pwd=` sudah tidak diterima aplikasi.
 
 1. Buka QR Code Generator Exambro.
-2. Tempel link Google Forms ujian.
-3. Isi sandi pengawas.
-4. Buat dan unduh QR Code-nya.
+2. Isi mata pelajaran, ruang, dan tempel link Google Forms ujian (wajib HTTPS, tanpa `pwd`).
+3. Isi sandi keluar (A-Z/0-9, 4–12 karakter) dan PIN guru.
+4. Buat QR Code-nya, lalu simpan link dashboard dan sandi pengawas yang ditampilkan.
 
 > **PENTING:**
-> Tidak ada sandi default — setiap ujian wajib memakai sandi sendiri. Sandi bersifat sensitif terhadap huruf besar/kecil, dan aplikasi menolak membuka ujian bila QR/link tidak berisi sandi pengawas.
+> Tidak ada sandi default — setiap ujian wajib memakai sandi sendiri. Sandi keluar hanya huruf besar A-Z dan angka 0-9 (4–12 karakter) agar selalu bisa diketik keypad HP siswa.
 
 ## 🚀 Cara Instalasi
 
 1. Buka halaman [Releases](../../releases) di repository ini.
-2. Download file APK versi terbaru (`ExamBro_v0.2.1.apk`).
-3. **PENTING:** Versi 0.2.1 bisa langsung menimpa 0.2.0/0.1.2/0.1.1/0.1.0 tanpa uninstall. Tapi kalau di HP masih ada Exambro 1.3 atau versi debug, hapus dulu (*uninstall*) sebelum install — tanda tangan release baru, jadi tidak bisa timpa langsung.
+2. Download file APK versi terbaru (`ExamBro_v0.3.1.apk`).
+3. **PENTING:** Versi 0.3.1 bisa langsung menimpa versi sebelumnya tanpa uninstall. Minimum Android 8. APK 0.3.1 terverifikasi VirusTotal 0/67: https://www.virustotal.com/gui/file/cafadfa2ae1b1b69f1b4998e6f073b9a95d4aa54fefcfdb8f264439f05183350 — peringatan Play Protect saat instal adalah reputasi aplikasi sideload baru, pilih *install anyway*. Tapi kalau di HP masih ada Exambro 1.3 atau versi debug, hapus dulu (*uninstall*) sebelum install — tanda tangan release baru, jadi tidak bisa timpa langsung.
 4. Install di HP Android siswa atau Tablet Sekolah (pastikan *Install from Unknown Sources* sudah diaktifkan).
 5. Kasih izin Akses Kamera waktu pertama kali dibuka.
 6. Aplikasi siap dipakai buat scan QR Code ujian!
@@ -49,7 +50,7 @@ Pembuatan QR Code ujian beserta sandi pengawas dilakukan lewat web generator res
 ## 🛠 Tech Stack & Library
 
 *   **Language:** Kotlin
-*   **Minimum SDK:** API 24 (Android 7.0 Nougat)
+*   **Minimum SDK:** API 26 (Android 8.0 Oreo)
 *   **Target SDK:** API 37
 *   **Scanner Engine:** ZXing & CameraX
 *   **Architecture:** Native Android (Empty Views Activity)

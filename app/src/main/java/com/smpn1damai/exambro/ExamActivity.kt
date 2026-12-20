@@ -32,7 +32,15 @@ import java.net.Socket
 
 class ExamActivity : AppCompatActivity() {
     private lateinit var binding: ActivityExamBinding
-    private var exitPassword = ""
+    private var exitPasswordVerifier: ExitPasswordVerifier? = null
+    private var sessionId = ""
+    private var sessionToken = ""
+    private var sessionCode = "--"
+    private var pollAfterMs = 5_000L
+    private var pollInFlight = false
+    private var lastViolation: String? = null
+    private var lastIntegrity: IntegrityReport? = null
+    private var integrityCheckCounter = 0
     private lateinit var batteryReceiver: BroadcastReceiver
     private var cheatCount = 0
     private var isFirstLaunch = true
@@ -53,9 +61,21 @@ class ExamActivity : AppCompatActivity() {
     private val securityHandler = Handler(Looper.getMainLooper())
     private val securityRunnable = object : Runnable {
         override fun run() {
+            integrityCheckCounter++
+            if (integrityCheckCounter == 1 || integrityCheckCounter % 5 == 0) {
+                enforceIntegrityBlock()
+            }
+            enforceShizukuBlock()
             enforceAccessibilityBlock()
             checkWindowState()
             securityHandler.postDelayed(this, 2000)
+        }
+    }
+
+    private val pollHandler = Handler(Looper.getMainLooper())
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            pollSession()
         }
     }
 
@@ -127,17 +147,54 @@ class ExamActivity : AppCompatActivity() {
         binding = ActivityExamBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.tvExamSubtitle.text =
-            "EXAMBRO 0.2.1 • UJIAN • ANDROID ${Build.VERSION.RELEASE}"
+            "0.3.1 • ANDROID ${Build.VERSION.RELEASE}"
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             binding.tvExamSubtitle.setTextColor(Color.parseColor("#FF5252"))
         }
 
-        // Tanpa sandi dari QR, ujian tidak dimulai (fail-closed):
-        // sandi default publik tidak lagi dipakai.
-        exitPassword = intent.getStringExtra("EXIT_PWD") ?: ""
-        if (exitPassword.isBlank()) {
-            Toast.makeText(this, "QR tidak berisi sandi pengawas. Lapor ke pengawas!", Toast.LENGTH_LONG).show()
+        // Sesi hanya sah bila scanner sudah join ke server. QR lama dan
+        // intent tanpa sesi/verifier ditolak fail-closed.
+        sessionId = intent.getStringExtra("SESSION_ID") ?: ""
+        sessionToken = intent.getStringExtra("SESSION_TOKEN") ?: ""
+        sessionCode = intent.getStringExtra("SESSION_CODE") ?: "--"
+        pollAfterMs = intent.getLongExtra("POLL_AFTER_MS", 5_000L).coerceIn(2_000L, 30_000L)
+        exitPasswordVerifier = ExitPasswordVerifier(
+            algorithm = intent.getStringExtra("EXIT_VERIFIER_ALGORITHM") ?: "",
+            salt = intent.getStringExtra("EXIT_VERIFIER_SALT") ?: "",
+            hash = intent.getStringExtra("EXIT_VERIFIER_HASH") ?: "",
+            iterations = intent.getIntExtra("EXIT_VERIFIER_ITERATIONS", 0)
+        )
+        binding.tvSessionCode.text = sessionCode
+        if (sessionId.isBlank() || sessionToken.isBlank() ||
+            !sessionCode.matches(Regex("^\\d{2}$")) ||
+            exitPasswordVerifier?.salt.isNullOrBlank() ||
+            exitPasswordVerifier?.hash.isNullOrBlank() ||
+            (exitPasswordVerifier?.iterations ?: 0) <= 0
+        ) {
+            Toast.makeText(this, "Sesi ujian tidak valid. Scan QR baru dari pengawas!", Toast.LENGTH_LONG).show()
             finish()
+            return
+        }
+        val integrity = IntegrityDetector.inspect(this)
+        lastIntegrity = integrity
+        if (integrity.tampered) {
+            AlertDialog.Builder(this)
+                .setTitle("Aplikasi tidak resmi")
+                .setMessage(
+                    "Tanda tangan aplikasi Exambro tidak cocok dengan versi resmi sekolah. Lapor ke pengawas."
+                )
+                .setCancelable(false)
+                .setPositiveButton("TUTUP") { _, _ -> finish() }
+                .show()
+            return
+        }
+        if (ShizukuDetector.inspect(this).blockStart) {
+            AlertDialog.Builder(this)
+                .setTitle("Shizuku aktif")
+                .setMessage("Ujian tidak bisa dimulai karena server Shizuku terdeteksi aktif. Lapor ke pengawas.")
+                .setCancelable(false)
+                .setPositiveButton("TUTUP") { _, _ -> finish() }
+                .show()
             return
         }
 
@@ -152,7 +209,7 @@ class ExamActivity : AppCompatActivity() {
             return
         }
 
-        setupWebView(intent.getStringExtra("TARGET_URL") ?: "https://google.com")
+        setupWebView(intent.getStringExtra("TARGET_URL") ?: "")
         setupPasswordKeypad()
         setupCleanTouchGate()
 
@@ -160,6 +217,7 @@ class ExamActivity : AppCompatActivity() {
         setupBatteryAndNetwork()
         networkHandler.post(pingRunnable)
         securityHandler.post(securityRunnable)
+        pollHandler.postDelayed(pollRunnable, pollAfterMs)
 
         // Kunci seketika saat status aksesibilitas berubah, tidak menunggu
         // polling 2 detik berikutnya.
@@ -226,11 +284,24 @@ class ExamActivity : AppCompatActivity() {
         }
 
         binding.btnKonfirmasiKeluar.setOnClickListener {
-            if (binding.etPassword.text.toString() == exitPassword) { exitApp() }
-            else {
-                binding.etPassword.error = "Sandi Salah!"
-                triggerAlarm()
+            val candidate = binding.etPassword.text.toString()
+            val verifier = exitPasswordVerifier
+            if (verifier == null) {
+                binding.etPassword.error = "Sandi tidak tersedia!"
+                return@setOnClickListener
             }
+            binding.btnKonfirmasiKeluar.isEnabled = false
+            Thread {
+                val ok = PasswordVerifier.verify(candidate, verifier)
+                runOnUiThread {
+                    binding.btnKonfirmasiKeluar.isEnabled = true
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (ok) exitApp() else {
+                        binding.etPassword.error = "Sandi Salah!"
+                        triggerAlarm()
+                    }
+                }
+            }.start()
         }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -256,9 +327,90 @@ class ExamActivity : AppCompatActivity() {
         })
     }
 
+    private fun pollSession() {
+        if (isExiting || isFinishing || isDestroyed || pollInFlight) return
+        pollInFlight = true
+        val state = if (overlayBlocked || securityBlocked) "locked" else "active"
+        val violation = lastViolation
+        val integrity = lastIntegrity
+        Thread {
+            try {
+                val result = ExamSessionApi.poll(sessionId, sessionToken, state, violation, integrity)
+                runOnUiThread {
+                    pollInFlight = false
+                    if (isExiting || isFinishing || isDestroyed) return@runOnUiThread
+                    pollAfterMs = result.pollAfterMs
+                    when (result.status.lowercase()) {
+                        "released" -> {
+                            Toast.makeText(this, "Kode $sessionCode dilepas pengawas.", Toast.LENGTH_LONG).show()
+                            exitApp()
+                        }
+                        "closed" -> {
+                            Toast.makeText(this, "Sesi ujian ditutup pengawas.", Toast.LENGTH_LONG).show()
+                            exitApp()
+                        }
+                        else -> pollHandler.postDelayed(pollRunnable, pollAfterMs)
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    pollInFlight = false
+                    // Gangguan jaringan sesaat tidak mengunci/mengeluarkan
+                    // siswa; coba lagi pada siklus berikutnya.
+                    if (!isExiting && !isFinishing && !isDestroyed) {
+                        pollHandler.postDelayed(pollRunnable, pollAfterMs)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun enforceIntegrityBlock(): Boolean {
+        if (!::binding.isInitialized || isExiting) return false
+        val integrity = IntegrityDetector.inspect(this)
+        lastIntegrity = integrity
+        // Root signals hanya memperbarui telemetri poll/dashboard.
+        if (!integrity.tampered) return false
+        val wasBlocked = securityBlocked
+        securityBlocked = true
+        lastViolation = "Aplikasi Exambro tidak resmi/termodifikasi"
+        binding.webView.onPause()
+        binding.webView.visibility = View.INVISIBLE
+        binding.cleanTouchGate.visibility = View.GONE
+        binding.btnBatalKeluar.visibility = View.GONE
+        binding.exitOverlay.visibility = View.VISIBLE
+        binding.etPassword.requestFocus()
+        if (!wasBlocked) {
+            showWarning("APLIKASI TIDAK RESMI: UJIAN DIKUNCI")
+        }
+        return true
+    }
+
+    private fun enforceShizukuBlock(): Boolean {
+        if (!::binding.isInitialized || isExiting) return false
+        if (!ShizukuDetector.inspect(this).blockStart) return false
+        val wasBlocked = securityBlocked
+        securityBlocked = true
+        lastViolation = "Shizuku aktif"
+        binding.webView.onPause()
+        binding.webView.visibility = View.INVISIBLE
+        binding.cleanTouchGate.visibility = View.GONE
+        binding.btnBatalKeluar.visibility = View.GONE
+        binding.exitOverlay.visibility = View.VISIBLE
+        binding.etPassword.requestFocus()
+        if (!wasBlocked) showWarning("SHIZUKU AKTIF: UJIAN DIKUNCI")
+        return true
+    }
+
     private fun isImeVisible(): Boolean {
-        return ViewCompat.getRootWindowInsets(binding.root)
-            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (ViewCompat.getRootWindowInsets(binding.root)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        ) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) return false
+        val rect = android.graphics.Rect()
+        binding.root.getWindowVisibleDisplayFrame(rect)
+        val screenHeight = binding.root.rootView.height
+        return screenHeight > 0 && screenHeight - rect.bottom > screenHeight * 0.15
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -354,7 +506,7 @@ class ExamActivity : AppCompatActivity() {
             try {
                 val startTime = System.currentTimeMillis()
                 val socket = Socket()
-                socket.connect(InetSocketAddress("8.8.8.8", 53), 2500)
+                socket.connect(InetSocketAddress("exambro.smpn1damai.web.id", 443), 2500)
                 pingResult = System.currentTimeMillis() - startTime
                 socket.close()
             } catch (e: Exception) { pingResult = -1L }
@@ -533,6 +685,7 @@ class ExamActivity : AppCompatActivity() {
         if (!::binding.isInitialized || isExiting) return
         val wasBlocked = overlayBlocked
         overlayBlocked = true
+        if (lastViolation.isNullOrBlank()) lastViolation = "Overlay/pinning/keluar aplikasi"
         binding.webView.onPause()
         binding.webView.visibility = View.INVISIBLE
         binding.cleanTouchGate.visibility = View.GONE
@@ -553,6 +706,7 @@ class ExamActivity : AppCompatActivity() {
 
         val wasBlocked = securityBlocked
         securityBlocked = true
+        lastViolation = "Aksesibilitas asing aktif"
         binding.webView.onPause()
         binding.webView.visibility = View.INVISIBLE
         binding.btnBatalKeluar.visibility = View.GONE
@@ -643,7 +797,8 @@ class ExamActivity : AppCompatActivity() {
         isExiting = true
         networkHandler.removeCallbacks(pingRunnable)
         securityHandler.removeCallbacks(securityRunnable)
-        stopLockTask()
+        pollHandler.removeCallbacks(pollRunnable)
+        try { stopLockTask() } catch (_: Exception) {}
         finish()
     }
 
@@ -656,5 +811,6 @@ class ExamActivity : AppCompatActivity() {
         }
         networkHandler.removeCallbacks(pingRunnable)
         securityHandler.removeCallbacks(securityRunnable)
+        pollHandler.removeCallbacks(pollRunnable)
     }
 }

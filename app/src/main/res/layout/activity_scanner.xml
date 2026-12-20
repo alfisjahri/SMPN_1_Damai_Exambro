@@ -38,7 +38,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:id="@+id/tvScannerSubtitle"
-                android:text="EXAMBRO 0.2.1"
+                android:text="EXAMBRO 0.3.1"
                 android:textColor="@color/exambro_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -99,7 +99,7 @@
                 android:layout_height="52dp"
                 android:layout_weight="1"
                 android:layout_marginStart="6dp"
-                android:text="Ketik Link"
+                android:text="Ketik Kode"
                 android:textSize="14sp"
                 android:singleLine="true"
                 android:textStyle="bold"

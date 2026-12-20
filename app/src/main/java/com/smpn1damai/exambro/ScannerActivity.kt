@@ -46,6 +46,8 @@ class ScannerActivity : AppCompatActivity() {
     private val qrReader = MultiFormatReader().apply { setHints(qrHints()) }
     // Cegah satu QR yang sama memicu goToExam berkali-kali saat frame berikutnya masih masuk.
     private val scanHandled = AtomicBoolean(false)
+    @Volatile private var lastRejectedPayload: String? = null
+    @Volatile private var lastRejectedAtMs: Long = 0L
 
     // PENANGKAP GAMBAR DARI GALERI
     private val galleryLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -66,7 +68,7 @@ class ScannerActivity : AppCompatActivity() {
         // Android <10 diberi warna merah karena deteksi overlay-nya lebih
         // lemah daripada Android 10+, jadi HP itu dicek lebih ketat.
         findViewById<TextView>(R.id.tvScannerSubtitle).apply {
-            text = "EXAMBRO 0.2.1 • ANDROID ${Build.VERSION.RELEASE}"
+            text = "0.3.1 • ANDROID ${Build.VERSION.RELEASE}"
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 setTextColor(Color.parseColor("#FF5252"))
             }
@@ -96,7 +98,14 @@ class ScannerActivity : AppCompatActivity() {
     private fun startCamera() {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(this)
         cameraProviderFuture.addListener({
-            val cameraProvider: ProcessCameraProvider = cameraProviderFuture.get()
+            val cameraProvider: ProcessCameraProvider = try {
+                cameraProviderFuture.get()
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Kamera tidak bisa dibuka. Pakai Ketik Kode atau Dari Galeri.", Toast.LENGTH_LONG).show()
+                }
+                return@addListener
+            }
             val preview = Preview.Builder().build().also {
                 it.setSurfaceProvider(viewFinder.surfaceProvider)
             }
@@ -150,7 +159,7 @@ class ScannerActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         val ok = goToExam(url)
-                        // Gagal validasi (tanpa ?pwd= atau aksesibilitas asing): izinkan scan lagi.
+                        // QR lama/invalid, aksesibilitas asing, Shizuku, atau join gagal: izinkan scan lagi.
                         if (!ok) scanHandled.set(false)
                     }
                 }
@@ -347,27 +356,33 @@ class ScannerActivity : AppCompatActivity() {
 
     private fun showManualInputDialog() {
         val input = EditText(this)
-        input.hint = "Contoh: https://ujian.com/?pwd=sandi"
+        input.hint = "Contoh: EXAMBRO1:token-ujian"
         input.setPadding(40, 40, 40, 40)
 
         AlertDialog.Builder(this)
-            .setTitle("Masukkan Link Ujian")
+            .setTitle("Masukkan Kode Ujian")
             .setView(input)
             .setPositiveButton("MULAI") { _, _ ->
-                val url = input.text.toString().trim()
-                if (url.isNotEmpty()) goToExam(url)
+                val code = input.text.toString().trim()
+                if (code.isNotEmpty()) goToExam(code)
             }
             .setNegativeButton("BATAL", null)
             .show()
     }
 
-    private fun goToExam(rawUrl: String): Boolean {
-        val scannedUrl = normalizeUrl(rawUrl)
-        val pwd = extractPwd(scannedUrl)
-        if (pwd.isNullOrBlank()) {
-            // Gagal di sini saja: tetap di scanner supaya bisa coba lagi,
-            // jangan pindah ke ExamActivity yang langsung finish (mental ke home).
-            Toast.makeText(this, "Link tidak berisi sandi pengawas (?pwd=). Cek lagi linknya!", Toast.LENGTH_LONG).show()
+    private fun goToExam(rawPayload: String): Boolean {
+        val token = ExamQrPayload.extractToken(rawPayload)
+        if (token.isNullOrBlank()) {
+            val nowMs = System.currentTimeMillis()
+            if (rawPayload == lastRejectedPayload && nowMs - lastRejectedAtMs < 15_000L) return false
+            lastRejectedPayload = rawPayload
+            lastRejectedAtMs = nowMs
+            val message = if (ExamQrPayload.isLegacy(rawPayload)) {
+                "QR lama tidak diterima di Exambro 0.3.1. Minta QR baru ke pengawas."
+            } else {
+                "QR/kode ujian tidak valid. Cek lagi QR dari pengawas."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return false
         }
         val blockedServices = ExamSecurity.blockedAccessibilityServices(this)
@@ -379,41 +394,95 @@ class ScannerActivity : AppCompatActivity() {
                 .show()
             return false
         }
-        startExam(scannedUrl, pwd, lowAndroidSupervisorOk = true)
+        val integrity = IntegrityDetector.inspect(this)
+        if (integrity.tampered) {
+            AlertDialog.Builder(this)
+                .setTitle("Aplikasi tidak resmi")
+                .setMessage(
+                    "Tanda tangan aplikasi Exambro tidak cocok dengan versi resmi sekolah. " +
+                        "Hapus aplikasi ini, pasang ulang dari exambro.smpn1damai.web.id, lalu lapor ke pengawas."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+            return false
+        }
+        if (ShizukuDetector.inspect(this).blockStart) {
+            AlertDialog.Builder(this)
+                .setTitle("Shizuku/ADB aktif")
+                .setMessage(
+                    "Ujian tidak bisa dimulai karena Shizuku atau jalur ADB terdeteksi aktif. " +
+                        "Matikan Shizuku serta USB/wireless debugging, restart HP bila perlu, lalu lapor ke pengawas."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+            return false
+        }
+
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Menghubungi server ujian")
+            .setMessage("Mendaftarkan HP ke ruang ujian…")
+            .setCancelable(false)
+            .create()
+        progress.show()
+
+        Thread {
+            try {
+                val session = ExamSessionApi.join(this, token, integrity)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && progress.isShowing) progress.dismiss()
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    when (session.status.lowercase()) {
+                        "active" -> startExam(session)
+                        "released" -> {
+                            scanHandled.set(false)
+                            Toast.makeText(
+                                this,
+                                "Sesi kode ${session.code} sudah dilepas pengawas.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        "closed" -> {
+                            scanHandled.set(false)
+                            Toast.makeText(this, "Sesi ujian sudah ditutup pengawas.", Toast.LENGTH_LONG).show()
+                        }
+                        else -> {
+                            scanHandled.set(false)
+                            Toast.makeText(this, "Status sesi tidak dikenal. Lapor ke pengawas.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && progress.isShowing) progress.dismiss()
+                    scanHandled.set(false)
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(
+                            this,
+                            e.message ?: "Gagal masuk sesi ujian. Lapor ke pengawas.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+        }.start()
         return true
     }
 
-    private fun startExam(scannedUrl: String, pwd: String, lowAndroidSupervisorOk: Boolean) {
+    private fun startExam(session: JoinedExamSession) {
         val intent = Intent(this, ExamActivity::class.java)
-        intent.putExtra("TARGET_URL", scannedUrl)
-        intent.putExtra("EXIT_PWD", pwd)
-        intent.putExtra("LOW_ANDROID_SUPERVISOR_OK", lowAndroidSupervisorOk)
+        intent.putExtra("TARGET_URL", session.formUrl)
+        intent.putExtra("SESSION_ID", session.sessionId)
+        intent.putExtra("SESSION_TOKEN", session.sessionToken)
+        intent.putExtra("SESSION_CODE", session.code)
+        intent.putExtra("SESSION_ROOM", session.room)
+        intent.putExtra("SESSION_TITLE", session.title)
+        intent.putExtra("POLL_AFTER_MS", session.pollAfterMs)
+        intent.putExtra("EXIT_VERIFIER_ALGORITHM", session.exitPasswordVerifier.algorithm)
+        intent.putExtra("EXIT_VERIFIER_SALT", session.exitPasswordVerifier.salt)
+        intent.putExtra("EXIT_VERIFIER_HASH", session.exitPasswordVerifier.hash)
+        intent.putExtra("EXIT_VERIFIER_ITERATIONS", session.exitPasswordVerifier.iterations)
         startActivity(intent)
         finish()
-    }
-
-    // Normalisasi: "https:example.com/..." (tanpa //, gampang kejadian saat ketik
-    // cepat di HP) -> "https://example.com/..." agar WebView + pembaca parameter jalan normal.
-    private fun normalizeUrl(raw: String): String {
-        val url = raw.trim()
-        val match = Regex("^(https?:)(?!//)(.+)$").find(url)
-        return if (match != null) "${match.groupValues[1]}//${match.groupValues[2]}" else url
-    }
-
-    // Ambil ?pwd= dengan dua cara: Uri standar, lalu cari mentah di string.
-    // Uri Android mengembalikan null untuk URL tanpa // (bukan hierarchical),
-    // jadi link "https:domain.com/?pwd=12345" sempat lolos padahal sandinya ada.
-    private fun extractPwd(url: String): String? {
-        try {
-            val p = android.net.Uri.parse(url).getQueryParameter("pwd")
-            if (!p.isNullOrBlank()) return p
-        } catch (e: Exception) {}
-        val idx = url.indexOf("pwd=")
-        if (idx >= 0) {
-            val rest = url.substring(idx + 4).substringBefore("&").substringBefore("#")
-            if (rest.isNotBlank()) return rest
-        }
-        return null
     }
 
     override fun onDestroy() {

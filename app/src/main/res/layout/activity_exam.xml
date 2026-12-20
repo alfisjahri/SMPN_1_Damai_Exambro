@@ -25,18 +25,23 @@
             app:layout_constraintTop_toTopOf="parent" />
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:id="@+id/headerTitleGroup"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/sessionCodeGroup"
             app:layout_constraintStart_toEndOf="@id/logoSekolah"
             app:layout_constraintTop_toTopOf="parent"
-            android:layout_marginStart="12dp">
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="8dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="SMPN 1 DAMAI"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
                 android:textStyle="bold" />
@@ -45,13 +50,45 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:id="@+id/tvExamSubtitle"
-                android:text="EXAMBRO 0.2.1 • UJIAN"
+                android:text="EXAMBRO 0.3.1 • UJIAN"
+                android:maxLines="1"
+                android:ellipsize="end"
                 android:textColor="@color/exambro_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/sessionCodeGroup"
+            android:layout_width="54dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_session_code"
+            android:gravity="center"
+            android:orientation="vertical"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/headerStatusGroup"
+            app:layout_constraintStart_toEndOf="@id/headerTitleGroup"
+            app:layout_constraintTop_toTopOf="parent"
+            android:layout_marginEnd="10dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="KODE"
+                android:textColor="#111111"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/tvSessionCode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="--"
+                android:textColor="#111111"
+                android:textSize="21sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/headerStatusGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
