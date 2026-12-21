@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -13,6 +14,7 @@ class SplashActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_splash)
+        findViewById<TextView>(R.id.splashVersion).text = "Versi " + packageManager.getPackageInfo(packageName, 0).versionName
 
         Handler(Looper.getMainLooper()).postDelayed({
             UpdateGate.check(this) { decision ->

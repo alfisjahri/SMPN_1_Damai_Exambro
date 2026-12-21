@@ -147,7 +147,7 @@ class ExamActivity : AppCompatActivity() {
         binding = ActivityExamBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.tvExamSubtitle.text =
-            "0.3.2 • ANDROID ${Build.VERSION.RELEASE}"
+            "0.3.3 • ANDROID ${Build.VERSION.RELEASE}"
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             binding.tvExamSubtitle.setTextColor(Color.parseColor("#FF5252"))
         }

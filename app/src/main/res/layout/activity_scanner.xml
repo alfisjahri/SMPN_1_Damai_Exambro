@@ -38,7 +38,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:id="@+id/tvScannerSubtitle"
-                android:text="EXAMBRO 0.3.1"
+                android:text="EXAMBRO 0.3.3"
                 android:textColor="@color/exambro_orange"
                 android:textSize="11sp"
                 android:textStyle="bold" />
