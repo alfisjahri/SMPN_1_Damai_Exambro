@@ -50,7 +50,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:id="@+id/tvExamSubtitle"
-                android:text="EXAMBRO 0.3.3 • UJIAN"
+                android:text="EXAMBRO 0.3.4 • UJIAN"
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:textColor="@color/exambro_orange"

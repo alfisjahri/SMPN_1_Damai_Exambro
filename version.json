@@ -1,9 +1,9 @@
 {
-  "downloadUrl": "https://exambro.smpn1damai.web.id/ExamBro_v0.3.3.apk",
+  "downloadUrl": "https://exambro.smpn1damai.web.id/ExamBro_v0.3.4.apk",
   "expiresAtEpochMillis": 0,
-  "expiresBelowVersionCode": 37,
-  "latestVersionCode": 37,
-  "latestVersionName": "0.3.3",
+  "expiresBelowVersionCode": 38,
+  "latestVersionCode": 38,
+  "latestVersionName": "0.3.4",
   "message": "Versi Exambro ini sudah kedaluarsa. Install versi terbaru dulu.",
-  "minVersionCode": 37
+  "minVersionCode": 38
 }
