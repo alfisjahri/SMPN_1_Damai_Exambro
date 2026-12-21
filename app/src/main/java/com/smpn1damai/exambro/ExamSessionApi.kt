@@ -149,7 +149,7 @@ object ExamSessionApi {
             .put("token", token)
             .put("deviceId", deviceId)
             .put("androidVersion", Build.VERSION.RELEASE ?: Build.VERSION.SDK_INT.toString())
-            .put("appVersion", "0.3.1")
+            .put("appVersion", "0.3.2")
             .put("integrity", integrity.toJson())
             .put("attestation", attestation.toJson())
         val json = postJson("$BASE_URL/sessions/join", body, null, 10_000)

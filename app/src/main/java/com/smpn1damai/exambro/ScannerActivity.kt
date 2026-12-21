@@ -68,7 +68,7 @@ class ScannerActivity : AppCompatActivity() {
         // Android <10 diberi warna merah karena deteksi overlay-nya lebih
         // lemah daripada Android 10+, jadi HP itu dicek lebih ketat.
         findViewById<TextView>(R.id.tvScannerSubtitle).apply {
-            text = "0.3.1 • ANDROID ${Build.VERSION.RELEASE}"
+            text = "0.3.2 • ANDROID ${Build.VERSION.RELEASE}"
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 setTextColor(Color.parseColor("#FF5252"))
             }
@@ -378,7 +378,7 @@ class ScannerActivity : AppCompatActivity() {
             lastRejectedPayload = rawPayload
             lastRejectedAtMs = nowMs
             val message = if (ExamQrPayload.isLegacy(rawPayload)) {
-                "QR lama tidak diterima di Exambro 0.3.1. Minta QR baru ke pengawas."
+                "QR lama tidak diterima di Exambro 0.3.2. Minta QR baru ke pengawas."
             } else {
                 "QR/kode ujian tidak valid. Cek lagi QR dari pengawas."
             }

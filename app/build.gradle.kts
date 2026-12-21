@@ -27,11 +27,13 @@ android {
         applicationId = "com.smpn1damai.exambro"
         minSdk = 26
         targetSdk = 37
-        versionCode = 35
-        versionName = "0.3.1"
+        versionCode = 36
+        versionName = "0.3.2"
         ndk {
             abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
+            abiFilters.add("x86")
+            abiFilters.add("x86_64")
         }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
